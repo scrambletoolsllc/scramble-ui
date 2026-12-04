@@ -82,6 +82,14 @@ the side an empty text field starts on.
 - `src/platform/keyboard_layout.rs` (new): `letters()` returns those
   letters; `src/input.rs` tells the layout's direction from their script,
   so it needs no list of layout names.
+- `src/platform_impl/linux/wayland/window/mod.rs` and
+  `event_loop/mod.rs`: when `request_inner_size` changes a floating
+  window's size at once, the event loop sends `Resized` with the new size
+  before the window's next redraw, as it does after the compositor
+  configures the window. iced throws away the size `request_inner_size`
+  returns and draws at the size `Resized` gave it, so a window an app
+  resized itself showed its old frame stretched to the new size (seen
+  under labwc on Raspberry Pi OS).
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets

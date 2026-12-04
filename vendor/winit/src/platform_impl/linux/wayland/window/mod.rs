@@ -190,6 +190,7 @@ impl Window {
         let window_requests = WindowRequests {
             redraw_requested: AtomicBool::new(true),
             closed: AtomicBool::new(false),
+            resized: AtomicBool::new(false),
         };
         let window_requests = Arc::new(window_requests);
         state.window_requests.get_mut().insert(window_id, window_requests.clone());
@@ -312,7 +313,15 @@ impl Window {
     #[inline]
     pub fn request_inner_size(&self, size: Size) -> Option<PhysicalSize<u32>> {
         let mut window_state = self.window_state.lock().unwrap();
+        let old_size = window_state.inner_size();
         let new_size = window_state.request_inner_size(size);
+        // prev: a size applied at once is reported as Resized, as one from the
+        // compositor is, since apps such as iced draw at the size Resized gave
+        // them; otherwise the compositor stretches the old frame to fit.
+        if window_state.inner_size() != old_size {
+            self.window_requests.resized.store(true, Ordering::Relaxed);
+        }
+        drop(window_state);
         self.request_redraw();
         Some(new_size)
     }
@@ -730,6 +739,9 @@ pub struct WindowRequests {
 
     /// Redraw Requested.
     pub redraw_requested: AtomicBool,
+
+    /// prev: the window took a size it asked for, so Resized is due.
+    pub resized: AtomicBool,
 }
 
 impl WindowRequests {
@@ -739,6 +751,10 @@ impl WindowRequests {
 
     pub fn take_redraw_requested(&self) -> bool {
         self.redraw_requested.swap(false, Ordering::Relaxed)
+    }
+
+    pub fn take_resized(&self) -> bool {
+        self.resized.swap(false, Ordering::Relaxed)
     }
 }
 
