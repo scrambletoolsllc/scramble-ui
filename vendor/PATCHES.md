@@ -75,17 +75,28 @@ surface"). It did so on Windows on ARM with no usable GPU, and the same
 could happen with any driver that offers a device it cannot present
 with.
 
+Also, a window wider or taller than 2048 pixels made wgpu panic on a
+Raspberry Pi 5 ("`Surface` width and height must be within the maximum
+supported texture size"). iced asks for wgpu's default limits, whose
+textures go to 8192 pixels; the Pi 5's GPU goes to 7680, so the device
+fell back to wgpu's lowest limits, whose textures stop at 2048.
+
 **Changes:**
 
 - `src/window/compositor.rs`: once the device is made, the compositor
   sets up the window's surface once, with the format, present mode and
   alpha mode it chose, and on an error returns `IncompatibleSurface`, so
   iced falls back to drawing on the CPU.
+- `src/window/compositor.rs`: the device asks for the largest textures
+  the GPU has, with either set of limits. A window larger than even
+  those gets a surface of that size, and is drawn as far as its frame
+  reaches, instead of panicking.
 
-The full diff is `iced_wgpu-fallback.patch`.
+The full diff is `iced_wgpu.patch`.
 
 **Updating:** re-apply it to the new version, or drop the copy once iced
-falls back on a surface it cannot set up.
+falls back on a surface it cannot set up and asks for the GPU's texture
+size.
 
 
 ## winit 0.30.13

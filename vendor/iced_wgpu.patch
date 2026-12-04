@@ -1,0 +1,110 @@
+diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
+--- a/src/window/compositor.rs	2026-12-04 13:12:10.942575045 -0800
++++ b/src/window/compositor.rs	2026-12-04 13:12:10.944591286 -0800
+@@ -1,5 +1,5 @@
+ //! Connect a window with a renderer.
+-use crate::core::Color;
++use crate::core::{Color, Size};
+ use crate::graphics::color;
+ use crate::graphics::compositor;
+ use crate::graphics::error;
+@@ -148,9 +148,15 @@
+         let limits = [wgpu::Limits::downlevel_webgl2_defaults()
+             .using_resolution(adapter.limits())];
+ 
++        // scramble-ui: the window's surface is a texture as large as the
++        // window, so the device asks for the largest textures the GPU has.
++        // wgpu's defaults ask for 8192 pixels, more than some GPUs have (a
++        // Raspberry Pi 5's has 7680), and the fallback after them allows
++        // only 2048, less than a large window needs.
+         #[cfg(not(target_arch = "wasm32"))]
+         let limits =
+-            [wgpu::Limits::default(), wgpu::Limits::downlevel_defaults()];
++            [wgpu::Limits::default(), wgpu::Limits::downlevel_defaults()]
++                .map(|limits| limits.using_resolution(adapter.limits()));
+ 
+         let limits = limits.into_iter().map(|limits| wgpu::Limits {
+             max_bind_groups: 2,
+@@ -177,6 +183,32 @@
+ 
+             match result {
+                 Ok((device, queue)) => {
++                    // scramble-ui: a surface the device cannot be set up
++                    // with makes wgpu panic once the window is drawn, and
++                    // iced falls back to drawing on the CPU only when the
++                    // compositor cannot be made. Trying it here turns that
++                    // panic into such an error.
++                    if let Some(surface) = &compatible_surface {
++                        device.push_error_scope(wgpu::ErrorFilter::Validation);
++                        surface.configure(
++                            &device,
++                            &wgpu::SurfaceConfiguration {
++                                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++                                format,
++                                present_mode: settings.present_mode,
++                                width: 1,
++                                height: 1,
++                                alpha_mode,
++                                view_formats: vec![],
++                                desired_maximum_frame_latency: 1,
++                            },
++                        );
++                        if let Some(error) = device.pop_error_scope().await {
++                            log::warn!("The surface cannot be set up: {error}");
++                            return Err(Error::IncompatibleSurface);
++                        }
++                    }
++
+                     let engine = Engine::new(
+                         &adapter,
+                         device,
+@@ -228,6 +260,27 @@
+                 .texture
+                 .create_view(&wgpu::TextureViewDescriptor::default());
+ 
++            // scramble-ui: a window larger than the GPU's largest texture
++            // has a smaller surface (see `configure_surface`), and drawing
++            // past the frame makes wgpu panic, so the window is drawn as
++            // far as the frame reaches.
++            let size = viewport.physical_size();
++            let fitted;
++            let viewport = if frame.texture.width() < size.width
++                || frame.texture.height() < size.height
++            {
++                fitted = Viewport::with_physical_size(
++                    Size::new(
++                        size.width.min(frame.texture.width()),
++                        size.height.min(frame.texture.height()),
++                    ),
++                    viewport.scale_factor(),
++                );
++                &fitted
++            } else {
++                viewport
++            };
++
+             let _submission = renderer.present(
+                 Some(background_color),
+                 frame.texture.format(),
+@@ -323,14 +376,19 @@
+         width: u32,
+         height: u32,
+     ) {
++        // scramble-ui: a surface larger than the GPU's largest texture
++        // makes wgpu panic, so a larger window gets a surface of that size
++        // and is cropped to it.
++        let largest = self.engine.device.limits().max_texture_dimension_2d;
++
+         surface.configure(
+             &self.engine.device,
+             &wgpu::SurfaceConfiguration {
+                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                 format: self.format,
+                 present_mode: self.settings.present_mode,
+-                width,
+-                height,
++                width: width.min(largest),
++                height: height.min(largest),
+                 alpha_mode: self.alpha_mode,
+                 view_formats: vec![],
+                 desired_maximum_frame_latency: 1,

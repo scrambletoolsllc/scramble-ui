@@ -36,10 +36,10 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globali
 iced_test = "0.14"
 tempfile = "3"
 
-# Right to left text in text inputs, the keyboard layout in use, and the
-# fallback to the CPU for a surface the GPU cannot set up; see
-# vendor/PATCHES.md. Apps using this crate add the same section, pointing
-# at these copies.
+# Right to left text in text inputs, the keyboard layout in use, the
+# fallback to the CPU for a surface the GPU cannot set up, and windows as
+# large as the GPU allows; see vendor/PATCHES.md. Apps using this crate
+# add the same section, pointing at these copies.
 [patch.crates-io]
 iced_graphics = { path = "vendor/iced_graphics" }
 iced_wgpu = { path = "vendor/iced_wgpu" }
