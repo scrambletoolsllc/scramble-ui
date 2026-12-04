@@ -64,6 +64,30 @@ stays within its width however it is aligned.
 or drop the vendored copies if iced handles right to left text input.
 
 
+## iced_wgpu 0.14.0
+
+Copied from crates.io. License: MIT (see the crate's `Cargo.toml`).
+
+**Why:** iced draws on the CPU instead when the GPU compositor cannot be
+made, but a GPU whose device is made and whose window surface then
+cannot be set up made wgpu panic on the first frame instead ("Invalid
+surface"). It did so on Windows on ARM with no usable GPU, and the same
+could happen with any driver that offers a device it cannot present
+with.
+
+**Changes:**
+
+- `src/window/compositor.rs`: once the device is made, the compositor
+  sets up the window's surface once, with the format, present mode and
+  alpha mode it chose, and on an error returns `IncompatibleSurface`, so
+  iced falls back to drawing on the CPU.
+
+The full diff is `iced_wgpu-fallback.patch`.
+
+**Updating:** re-apply it to the new version, or drop the copy once iced
+falls back on a surface it cannot set up.
+
+
 ## winit 0.30.13
 
 The same copy prev carries in its own `vendor/winit`, from crates.io with

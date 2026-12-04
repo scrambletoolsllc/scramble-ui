@@ -1,0 +1,38 @@
+diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
+--- a/src/window/compositor.rs	2026-12-04 00:11:44.266068391 -0800
++++ b/src/window/compositor.rs	2026-12-04 00:11:44.268261903 -0800
+@@ -177,6 +177,34 @@
+ 
+             match result {
+                 Ok((device, queue)) => {
++                    // scramble-ui: a surface the device cannot be set up
++                    // with makes wgpu panic once the window is drawn, and
++                    // iced falls back to drawing on the CPU only when the
++                    // compositor cannot be made. Trying it here turns that
++                    // panic into such an error.
++                    if let Some(surface) = &compatible_surface {
++                        device.push_error_scope(wgpu::ErrorFilter::Validation);
++                        surface.configure(
++                            &device,
++                            &wgpu::SurfaceConfiguration {
++                                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
++                                format,
++                                present_mode: settings.present_mode,
++                                width: 1,
++                                height: 1,
++                                alpha_mode,
++                                view_formats: vec![],
++                                desired_maximum_frame_latency: 1,
++                            },
++                        );
++                        if let Some(error) = device.pop_error_scope().await {
++                            log::warn!(
++                                "The surface cannot be set up: {error}"
++                            );
++                            return Err(Error::IncompatibleSurface);
++                        }
++                    }
++
+                     let engine = Engine::new(
+                         &adapter,
+                         device,
