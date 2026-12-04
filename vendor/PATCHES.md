@@ -92,6 +92,11 @@ fell back to wgpu's lowest limits, whose textures stop at 2048.
   those gets a surface of that size, and is drawn as far as its frame
   reaches, instead of panicking.
 
+Not changed: `Renderer::screenshot` still makes a texture as large as
+the whole window, so iced's `window::screenshot` of a window larger than
+the GPU's largest texture would still panic. prev, plaa and triib do not
+call it.
+
 The full diff is `iced_wgpu.patch`.
 
 **Updating:** re-apply it to the new version, or drop the copy once iced
