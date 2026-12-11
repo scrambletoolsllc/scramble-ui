@@ -359,8 +359,13 @@ impl<T: 'static> EventLoop<T> {
         // Drain the pending compositor updates.
         self.with_state(|state| compositor_updates.append(&mut state.window_compositor_updates));
 
+        // prev: windows the compositor just resized draw without waiting for a frame callback.
+        let mut resized_by_compositor = Vec::new();
         for mut compositor_update in compositor_updates.drain(..) {
             let window_id = compositor_update.window_id;
+            if compositor_update.resized {
+                resized_by_compositor.push(window_id);
+            }
             if compositor_update.scale_changed {
                 let (physical_size, scale_factor) = self.with_state(|state| {
                     let windows = state.windows.get_mut();
@@ -501,7 +506,9 @@ impl<T: 'static> EventLoop<T> {
                 let mut window =
                     state.windows.get_mut().get_mut(window_id).unwrap().lock().unwrap();
 
-                if window.frame_callback_state() == FrameCallbackState::Requested {
+                if window.frame_callback_state() == FrameCallbackState::Requested
+                    && !resized_by_compositor.contains(window_id)
+                {
                     return None;
                 }
 

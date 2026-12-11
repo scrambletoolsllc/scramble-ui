@@ -1,6 +1,6 @@
 diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	2026-12-04 00:17:37.392392355 -0800
-+++ b/Cargo.toml	2026-12-04 00:17:37.399740262 -0800
+--- a/Cargo.toml	2026-12-07 21:28:58.480854498 -0800
++++ b/Cargo.toml	2026-09-29 20:59:21.127972317 -0700
 @@ -509,6 +509,7 @@
      "NSRunLoop",
      "NSString",
@@ -11,7 +11,7 @@ diff -ruN '--exclude=hand_cursors' a/Cargo.toml b/Cargo.toml
  
 diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/drag_drop.rs
 --- a/src/platform/drag_drop.rs	1969-12-31 16:00:00.000000000 -0800
-+++ b/src/platform/drag_drop.rs	2026-12-04 00:17:37.395435371 -0800
++++ b/src/platform/drag_drop.rs	2026-09-30 12:11:28.232686161 -0700
 @@ -0,0 +1,37 @@
 +//! prev: drags over a window, for the application to handle itself.
 +//!
@@ -52,7 +52,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/drag_drop.rs b/src/platform/dr
 +}
 diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platform/keyboard_layout.rs
 --- a/src/platform/keyboard_layout.rs	1969-12-31 16:00:00.000000000 -0800
-+++ b/src/platform/keyboard_layout.rs	2026-12-04 00:17:37.395070360 -0800
++++ b/src/platform/keyboard_layout.rs	2026-09-29 20:59:21.130810023 -0700
 @@ -0,0 +1,20 @@
 +//! prev: the keyboard layout the user is typing with.
 +//!
@@ -75,8 +75,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/keyboard_layout.rs b/src/platf
 +    *LETTERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(letters);
 +}
 diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
---- a/src/platform/mod.rs	2026-12-04 00:17:37.392500276 -0800
-+++ b/src/platform/mod.rs	2026-12-04 00:17:37.395132677 -0800
+--- a/src/platform/mod.rs	2026-12-07 21:28:58.480983248 -0800
++++ b/src/platform/mod.rs	2026-09-30 12:11:28.311603758 -0700
 @@ -11,6 +11,12 @@
  #[cfg(any(orbital_platform, docsrs))]
  pub mod orbital;
@@ -92,7 +92,7 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/mod.rs b/src/platform/mod.rs
  pub mod wayland;
 diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/open_files.rs
 --- a/src/platform/open_files.rs	1969-12-31 16:00:00.000000000 -0800
-+++ b/src/platform/open_files.rs	2026-12-04 00:17:37.395173132 -0800
++++ b/src/platform/open_files.rs	2026-09-29 20:59:21.130810023 -0700
 @@ -0,0 +1,35 @@
 +//! prev: files macOS asks the application to open.
 +//!
@@ -130,8 +130,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform/open_files.rs b/src/platform/o
 +    }
 +}
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
---- a/src/platform_impl/linux/common/xkb/state.rs	2026-12-04 00:17:37.392575636 -0800
-+++ b/src/platform_impl/linux/common/xkb/state.rs	2026-12-04 00:17:37.395961162 -0800
+--- a/src/platform_impl/linux/common/xkb/state.rs	2026-12-07 21:28:58.481078115 -0800
++++ b/src/platform_impl/linux/common/xkb/state.rs	2026-09-29 20:59:21.132101423 -0700
 @@ -7,7 +7,8 @@
  #[cfg(x11_platform)]
  use x11_dl::xlib_xcb::xcb_connection_t;
@@ -221,9 +221,23 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/common/xkb/state.rs
  
      /// Reload the modifiers.
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/mod.rs b/src/platform_impl/linux/wayland/event_loop/mod.rs
---- a/src/platform_impl/linux/wayland/event_loop/mod.rs	2026-12-04 00:17:37.388774315 -0800
-+++ b/src/platform_impl/linux/wayland/event_loop/mod.rs	2026-12-04 00:17:37.396083861 -0800
-@@ -472,6 +472,24 @@
+--- a/src/platform_impl/linux/wayland/event_loop/mod.rs	2026-12-07 21:28:58.481155410 -0800
++++ b/src/platform_impl/linux/wayland/event_loop/mod.rs	2026-12-07 21:10:57.511334368 -0800
+@@ -359,8 +359,13 @@
+         // Drain the pending compositor updates.
+         self.with_state(|state| compositor_updates.append(&mut state.window_compositor_updates));
+ 
++        // prev: windows the compositor just resized draw without waiting for a frame callback.
++        let mut resized_by_compositor = Vec::new();
+         for mut compositor_update in compositor_updates.drain(..) {
+             let window_id = compositor_update.window_id;
++            if compositor_update.resized {
++                resized_by_compositor.push(window_id);
++            }
+             if compositor_update.scale_changed {
+                 let (physical_size, scale_factor) = self.with_state(|state| {
+                     let windows = state.windows.get_mut();
+@@ -472,6 +477,24 @@
          });
  
          for window_id in window_ids.iter() {
@@ -248,9 +262,20 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/event_loop/
              let event = self.with_state(|state| {
                  let window_requests = state.window_requests.get_mut();
                  if window_requests.get(window_id).unwrap().take_closed() {
+@@ -483,7 +506,9 @@
+                 let mut window =
+                     state.windows.get_mut().get_mut(window_id).unwrap().lock().unwrap();
+ 
+-                if window.frame_callback_state() == FrameCallbackState::Requested {
++                if window.frame_callback_state() == FrameCallbackState::Requested
++                    && !resized_by_compositor.contains(window_id)
++                {
+                     return None;
+                 }
+ 
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
---- a/src/platform_impl/linux/wayland/window/mod.rs	2026-12-04 00:17:37.389084394 -0800
-+++ b/src/platform_impl/linux/wayland/window/mod.rs	2026-12-04 00:17:37.396627144 -0800
+--- a/src/platform_impl/linux/wayland/window/mod.rs	2026-12-07 21:28:58.481235679 -0800
++++ b/src/platform_impl/linux/wayland/window/mod.rs	2026-12-04 00:16:58.348079851 -0800
 @@ -190,6 +190,7 @@
          let window_requests = WindowRequests {
              redraw_requested: AtomicBool::new(true),
@@ -297,8 +322,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/linux/wayland/window/mod.
  
  impl TryFrom<&str> for Theme {
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
---- a/src/platform_impl/macos/app_state.rs	2026-12-04 00:17:37.392628275 -0800
-+++ b/src/platform_impl/macos/app_state.rs	2026-12-04 00:17:37.397666694 -0800
+--- a/src/platform_impl/macos/app_state.rs	2026-12-07 21:28:58.481318784 -0800
++++ b/src/platform_impl/macos/app_state.rs	2026-09-29 20:59:21.134743174 -0700
 @@ -8,7 +8,9 @@
  use objc2_app_kit::{
      NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSRunningApplication,
@@ -342,8 +367,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/app_state.rs b/src/
              // overriding of the default menu even if it's created
              menu::initialize(&app);
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
---- a/src/platform_impl/macos/view.rs	2026-12-04 00:17:37.392703104 -0800
-+++ b/src/platform_impl/macos/view.rs	2026-12-04 00:17:37.397987582 -0800
+--- a/src/platform_impl/macos/view.rs	2026-12-07 21:28:58.481402951 -0800
++++ b/src/platform_impl/macos/view.rs	2026-10-01 18:06:53.949830582 -0700
 @@ -524,6 +524,29 @@
              self.update_modifiers(event, true);
          }
@@ -437,8 +462,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/view.rs b/src/platf
          let mut cursor_state = self.ivars().cursor_state.borrow_mut();
          cursor_state.cursor = icon;
 diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
---- a/src/platform_impl/macos/window_delegate.rs	2026-12-04 00:17:37.392870597 -0800
-+++ b/src/platform_impl/macos/window_delegate.rs	2026-12-04 00:17:37.398079283 -0800
+--- a/src/platform_impl/macos/window_delegate.rs	2026-12-07 21:28:58.481553572 -0800
++++ b/src/platform_impl/macos/window_delegate.rs	2026-10-02 21:19:10.606097471 -0700
 @@ -367,15 +367,19 @@
      unsafe impl NSDraggingDestination for WindowDelegate {
          /// Invoked when the dragged image enters destination bounds or frame
@@ -599,8 +624,8 @@ diff -ruN '--exclude=hand_cursors' a/src/platform_impl/macos/window_delegate.rs 
  
      #[inline]
 diff -ruN '--exclude=hand_cursors' a/src/window.rs b/src/window.rs
---- a/src/window.rs	2026-12-04 00:17:37.393081430 -0800
-+++ b/src/window.rs	2026-12-04 00:17:37.399693525 -0800
+--- a/src/window.rs	2026-12-07 21:28:58.481727377 -0800
++++ b/src/window.rs	2026-10-03 14:09:38.096158791 -0700
 @@ -1423,7 +1423,13 @@
      ///   cursor is shown.
      #[inline]

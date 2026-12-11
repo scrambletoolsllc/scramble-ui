@@ -81,6 +81,11 @@ supported texture size"). iced asks for wgpu's default limits, whose
 textures go to 8192 pixels; the Pi 5's GPU goes to 7680, so the device
 fell back to wgpu's lowest limits, whose textures stop at 2048.
 
+Also, on Wayland the surface presented in FIFO mode, so a frame drawn at
+a size the compositor had just given waited for its next refresh, and a
+window being resized on Hyprland showed its last frame against the moved
+edge in the meantime (see winit below).
+
 **Changes:**
 
 - `src/window/compositor.rs`: once the device is made, the compositor
@@ -91,6 +96,10 @@ fell back to wgpu's lowest limits, whose textures stop at 2048.
   the GPU has, with either set of limits. A window larger than even
   those gets a surface of that size, and is drawn as far as its frame
   reaches, instead of panicking.
+- `src/window/compositor.rs`: on Wayland, unless `ICED_PRESENT_MODE`
+  says otherwise, the surface presents in mailbox mode when it can. The
+  compositor's frame callbacks still pace drawing, so this only lets a
+  frame drawn out of turn, such as one at a new size, show at once.
 
 Not changed: `Renderer::screenshot` still makes a texture as large as
 the whole window, so iced's `window::screenshot` of a window larger than
@@ -130,6 +139,13 @@ the side an empty text field starts on.
   returns and draws at the size `Resized` gave it, so a window an app
   resized itself showed its old frame stretched to the new size (seen
   under labwc on Raspberry Pi OS).
+- `src/platform_impl/linux/wayland/event_loop/mod.rs`: a window the
+  compositor has just resized redraws at once, without waiting for the
+  callback of its last frame. Hyprland moves an edge being dragged at
+  once and shows the window's last frame against it until a frame at the
+  new size comes, so whatever sits at the far side jumped back and forth;
+  the wait held that frame back by up to a refresh. iced_wgpu's mailbox
+  mode above keeps the driver from holding it back instead.
 
 The copy also has prev's macOS changes, described in prev's
 `vendor/PATCHES.md`. Files to open and drags act only when an app sets

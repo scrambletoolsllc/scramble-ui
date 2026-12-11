@@ -48,10 +48,18 @@ impl Compositor {
     ///
     /// Returns `None` if no compatible graphics adapter could be found.
     pub async fn request<W: compositor::Window>(
-        settings: Settings,
+        mut settings: Settings,
         compatible_window: Option<W>,
         shell: Shell,
     ) -> Result<Self, Error> {
+        use wgpu::rwh::RawWindowHandle;
+
+        let wayland = compatible_window.as_ref().is_some_and(|window| {
+            window.window_handle().is_ok_and(|handle| {
+                matches!(handle.as_raw(), RawWindowHandle::Wayland(_))
+            })
+        });
+
         let instance = wgpu::util::new_instance_with_webgpu_detection(
             &wgpu::InstanceDescriptor {
                 backends: settings.backends,
@@ -143,6 +151,19 @@ impl Compositor {
         log::info!(
             "Selected format: {format:?} with alpha mode: {alpha_mode:?}"
         );
+
+        // scramble-ui: on Wayland, present in mailbox mode when the surface offers it.
+        if wayland && settings.present_mode == wgpu::PresentMode::AutoVsync {
+            if let Some(surface) = &compatible_surface {
+                if surface
+                    .get_capabilities(&adapter)
+                    .present_modes
+                    .contains(&wgpu::PresentMode::Mailbox)
+                {
+                    settings.present_mode = wgpu::PresentMode::Mailbox;
+                }
+            }
+        }
 
         #[cfg(target_arch = "wasm32")]
         let limits = [wgpu::Limits::downlevel_webgl2_defaults()

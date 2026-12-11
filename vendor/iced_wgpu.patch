@@ -1,6 +1,6 @@
 diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
---- a/src/window/compositor.rs	2026-12-04 13:12:10.942575045 -0800
-+++ b/src/window/compositor.rs	2026-12-04 13:12:10.944591286 -0800
+--- a/src/window/compositor.rs	2026-12-07 21:28:58.488371713 -0800
++++ b/src/window/compositor.rs	2026-12-07 21:28:01.426243997 -0800
 @@ -1,5 +1,5 @@
  //! Connect a window with a renderer.
 -use crate::core::Color;
@@ -8,7 +8,44 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
  use crate::graphics::color;
  use crate::graphics::compositor;
  use crate::graphics::error;
-@@ -148,9 +148,15 @@
+@@ -48,10 +48,18 @@
+     ///
+     /// Returns `None` if no compatible graphics adapter could be found.
+     pub async fn request<W: compositor::Window>(
+-        settings: Settings,
++        mut settings: Settings,
+         compatible_window: Option<W>,
+         shell: Shell,
+     ) -> Result<Self, Error> {
++        use wgpu::rwh::RawWindowHandle;
++
++        let wayland = compatible_window.as_ref().is_some_and(|window| {
++            window.window_handle().is_ok_and(|handle| {
++                matches!(handle.as_raw(), RawWindowHandle::Wayland(_))
++            })
++        });
++
+         let instance = wgpu::util::new_instance_with_webgpu_detection(
+             &wgpu::InstanceDescriptor {
+                 backends: settings.backends,
+@@ -144,13 +152,32 @@
+             "Selected format: {format:?} with alpha mode: {alpha_mode:?}"
+         );
+ 
++        // scramble-ui: on Wayland, present in mailbox mode when the surface offers it.
++        if wayland && settings.present_mode == wgpu::PresentMode::AutoVsync {
++            if let Some(surface) = &compatible_surface {
++                if surface
++                    .get_capabilities(&adapter)
++                    .present_modes
++                    .contains(&wgpu::PresentMode::Mailbox)
++                {
++                    settings.present_mode = wgpu::PresentMode::Mailbox;
++                }
++            }
++        }
++
+         #[cfg(target_arch = "wasm32")]
          let limits = [wgpu::Limits::downlevel_webgl2_defaults()
              .using_resolution(adapter.limits())];
  
@@ -25,7 +62,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
  
          let limits = limits.into_iter().map(|limits| wgpu::Limits {
              max_bind_groups: 2,
-@@ -177,6 +183,32 @@
+@@ -177,6 +204,32 @@
  
              match result {
                  Ok((device, queue)) => {
@@ -58,7 +95,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
                      let engine = Engine::new(
                          &adapter,
                          device,
-@@ -228,6 +260,27 @@
+@@ -228,6 +281,27 @@
                  .texture
                  .create_view(&wgpu::TextureViewDescriptor::default());
  
@@ -86,7 +123,7 @@ diff -ruN a/src/window/compositor.rs b/src/window/compositor.rs
              let _submission = renderer.present(
                  Some(background_color),
                  frame.texture.format(),
-@@ -323,14 +376,19 @@
+@@ -323,14 +397,19 @@
          width: u32,
          height: u32,
      ) {
