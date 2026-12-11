@@ -1,6 +1,8 @@
 //! Bundled fonts and the M3 type scale.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 use iced::font::{Family, Weight};
 use iced::widget::text::LineHeight;
@@ -30,7 +32,7 @@ pub fn files() -> impl Iterator<Item = Cow<'static, [u8]>> {
 /// Body medium, the size of most interface text.
 pub const DEFAULT_SIZE: f32 = 14.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Type {
     DisplayLarge,
     DisplayMedium,
@@ -104,11 +106,34 @@ impl Type {
     }
 }
 
+/// How many widths of one style [`measure`] keeps before it forgets them.
+const KEPT: usize = 4096;
+
+thread_local! {
+    static WIDTHS: RefCell<HashMap<Type, HashMap<String, f32>>> = RefCell::new(HashMap::new());
+}
+
 /// How wide `content` is in `style`, laid out as the interface lays it
 /// out, for layouts that must know before drawing, such as a toolbar
 /// deciding what fits. Measures with the fonts of every script, so it holds
-/// in any language.
+/// in any language. Each text is shaped once and its width kept.
 pub fn measure(content: &str, style: Type) -> f32 {
+    let kept = WIDTHS.with_borrow(|widths| widths.get(&style)?.get(content).copied());
+    if let Some(width) = kept {
+        return width;
+    }
+    let width = shaped_width(content, style);
+    WIDTHS.with_borrow_mut(|widths| {
+        let widths = widths.entry(style).or_default();
+        if widths.len() >= KEPT {
+            widths.clear();
+        }
+        widths.insert(content.to_owned(), width);
+    });
+    width
+}
+
+fn shaped_width(content: &str, style: Type) -> f32 {
     use iced::advanced::graphics::text::Paragraph;
     use iced::advanced::text::{self, Paragraph as _};
     let (size, line_height) = style.metrics();
@@ -229,5 +254,24 @@ mod cursor_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A kept width is the width shaping gives, kept apart for each style.
+    #[test]
+    fn kept_widths_match_shaping() {
+        let content = "Channel 12 of the stage mix";
+        let label = measure(content, Type::LabelLarge);
+        assert_eq!(label, shaped_width(content, Type::LabelLarge));
+        assert_eq!(measure(content, Type::LabelLarge), label);
+        assert_eq!(
+            measure(content, Type::DisplayLarge),
+            shaped_width(content, Type::DisplayLarge)
+        );
+        assert!(measure(content, Type::DisplayLarge) > label);
     }
 }
