@@ -146,6 +146,26 @@ fn an_install_the_app_doesnt_update_gets_no_files() {
 }
 
 #[test]
+fn a_lone_binary_updates_only_for_an_app_that_lists_it() {
+    let bytes = manifest_json("prev", "2.4.3", "prev.tar.gz");
+    let manifest = Manifest::verified(&bytes, &sign(&bytes), &public_key()).unwrap();
+    let lone = Install::Tarball {
+        exe: PathBuf::from("/home/user/apps/prev"),
+        prefix: None,
+        writable: true,
+    };
+    assert_eq!(lone.kind(), Kind::Binary);
+    let release = newer(&app(&[Kind::Tarball]), &lone, &manifest)
+        .unwrap()
+        .unwrap();
+    assert_eq!(release.target, None);
+    let release = newer(&app(&[Kind::Tarball, Kind::Binary]), &lone, &manifest)
+        .unwrap()
+        .unwrap();
+    assert_eq!(release.target.unwrap().files[0].name, "prev.tar.gz");
+}
+
+#[test]
 fn a_deb_takes_its_own_flavor_and_every_file_of_it() {
     let bytes = manifest_json("prev", "2.4.3", "prev.tar.gz");
     let manifest = Manifest::verified(&bytes, &sign(&bytes), &public_key()).unwrap();

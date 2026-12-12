@@ -114,7 +114,8 @@ pinned commit.
 | macOS `.pkg` (plaa, triib) | Check `pkgutil --check-signature`: "Developer ID Installer: Scramble Tools LLC" with the team ID, and "trusted by the Apple notary service". Then open it in Apple's Installer, which asks for the password itself, and wait for Installer to quit; the package's postinstall runs as with a fresh install. The update is done when the app's Info.plist shows the new version, read from `/Applications/APP.app` when that exists and from the copy that ran otherwise, and the app reopens from the same place. |
 | Homebrew | Notice: `brew upgrade --cask APP`. |
 | AppImage | Replace the file at `APPIMAGE` with a rename. |
-| Tarball | Replace `bin/APP` and the files under `share/` with renames, keeping a desktop entry's full path to the binary. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
+| Lone binary | A tarball's binary outside any `bin` folder: replace just that file, for the apps that list it (prev). The others give a notice. |
+| Tarball | Replace `bin/APP` and the files under `share/` with renames, keeping a desktop entry's full path to the binary. Files the new release dropped stay. Only when the user can write the prefix; otherwise, and for an app that says so, a notice. triib's tarball is unpacked into `/` as root and needs `setcap`, so it always gets the notice with its README's commands. |
 | `.deb` or `.rpm` | Install all of the target's files with one `apt-get install`, or `dnf install` (`zypper` on openSUSE), through `pkexec`, which asks for the password. Both take unsigned local packages. Without `pkexec`, the update fails and says so. |
 | Arch | Notice with the app's own steps; triib's are `makepkg -si` with the PKGBUILD and triib.install from the release. |
 | Flatpak | Notice. |
@@ -123,10 +124,10 @@ pinned commit.
 
 | App | Updates itself | Notice |
 |---|---|---|
-| prev | MSI, zip, app bundle, AppImage, tarball, .deb, .rpm | Homebrew, Arch, Flatpak |
+| prev | MSI, zip, app bundle, AppImage, tarball, lone binary, .deb, .rpm | Homebrew, Arch, Flatpak |
 | plaa | MSI, zip, .pkg, .deb and .rpm with avb-endpointd and gptpd | Homebrew, Arch, and a copy outside a package |
 | triib | MSI, zip, .pkg, .deb, .rpm | Homebrew, Arch, tarball |
-| dreem | tarball (its usr/ tree), .deb, .rpm | Arch (dreem-bin) |
+| dreem | tarball (its usr/ tree), .deb, .rpm | Arch (dreem-bin), lone binary |
 | foon | app bundle, tarball (by prefix) | Arch, and any package |
 
 foon has no Windows build. Its disk image, notarization and stapling

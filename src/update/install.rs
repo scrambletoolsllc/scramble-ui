@@ -56,7 +56,10 @@ pub enum Kind {
     MacDiskImage,
     MacPackage,
     AppImage,
+    /// A tarball's tree, under the folder above its `bin`.
     Tarball,
+    /// A binary outside a `bin` folder, so an update replaces only the binary.
+    Binary,
     Deb,
     Rpm,
     Homebrew,
@@ -73,6 +76,7 @@ impl Install {
             Install::MacDiskImage { .. } => Kind::MacDiskImage,
             Install::MacPackage { .. } => Kind::MacPackage,
             Install::AppImage { .. } => Kind::AppImage,
+            Install::Tarball { prefix: None, .. } => Kind::Binary,
             Install::Tarball { .. } => Kind::Tarball,
             Install::Deb { .. } => Kind::Deb,
             Install::Rpm { .. } => Kind::Rpm,
