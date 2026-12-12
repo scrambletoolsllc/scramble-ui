@@ -23,6 +23,8 @@ pub mod resize;
 pub mod scheme;
 pub mod smooth;
 pub mod style;
+#[cfg(feature = "update")]
+pub mod update;
 
 pub use button::{button, icon_button, with_icon};
 pub use font::{Type, aligned, aligned_to, styled};

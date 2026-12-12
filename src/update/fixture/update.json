@@ -1,0 +1,26 @@
+{
+ "app": "prev",
+ "version": "2.4.3",
+ "tag": "v2.4.3",
+ "targets": {
+  "linux-x86_64-tarball": [
+   {
+    "name": "prev-2.4.3-x86_64-linux.tar.gz",
+    "size": 13,
+    "sha256": "8d5594eb4bf5ec277cad2e2b3f082170e7e490921a54bc712258a8b5cac6a842"
+   }
+  ],
+  "linux-x86_64-deb": [
+   {
+    "name": "prev_2.4.3-1_amd64.deb",
+    "size": 9,
+    "sha256": "86e3971b27cfdd073d838d8565c37230cf8c0e65cd7feafa3801265b605e21eb"
+   },
+   {
+    "name": "avb-endpointd_0.4.2-1_amd64.deb",
+    "size": 6,
+    "sha256": "f77b12a53ece5f6b7050800bbdbf8cc5ebe87f1b1387cf739f243e43e2ce886b"
+   }
+  ]
+ }
+}

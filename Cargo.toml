@@ -20,6 +20,15 @@ iced = { version = "0.14", features = ["advanced", "image-without-codecs"] }
 material-colors = { version = "0.4", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
+# The `update` feature, see docs/UPDATES.md.
+fluent-bundle = { version = "0.16", optional = true }
+ring = { version = "0.17", optional = true }
+semver = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+
+[features]
+update = ["dep:fluent-bundle", "dep:ring", "dep:semver", "dep:serde_json", "dep:ureq"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "open_uri", "settings"] }
