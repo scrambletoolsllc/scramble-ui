@@ -609,7 +609,6 @@ fn swap_bundle(mount: &Path, bundle: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Installs a signed, notarized .pkg with Apple's installer, behind one password prompt.
 /// Where a .pkg puts the app: /Applications when it's there, otherwise the copy that ran.
 fn installed_bundle(bundle: &Path) -> PathBuf {
     bundle
@@ -619,6 +618,7 @@ fn installed_bundle(bundle: &Path) -> PathBuf {
         .unwrap_or_else(|| bundle.to_path_buf())
 }
 
+/// Installs a signed, notarized .pkg through Apple's Installer, which asks for the password itself.
 fn package(file: &Path, bundle: &Path, version: &str) -> Result<(), Error> {
     let (_, team) = mac_signing(bundle).ok_or(Error::Unsigned)?;
     let checked = tool(
