@@ -263,7 +263,7 @@ fn install(app: &App, plan: &Plan, folder: &Path) -> Result<(), Error> {
             tarball(app.name, first, folder, exe, prefix.as_deref())
         }
         Install::MacDiskImage { bundle, .. } => disk_image(first, folder, bundle),
-        Install::MacPackage { bundle } => package(first, bundle),
+        Install::MacPackage { bundle } => package(first, bundle, &plan.version),
         Install::WindowsMsi { .. } => msi(first),
         Install::WindowsZip { exe } => zip(app.name, first, folder, exe),
         _ => Err(Error::Malformed),
@@ -273,9 +273,14 @@ fn install(app: &App, plan: &Plan, folder: &Path) -> Result<(), Error> {
 fn relaunch(plan: &Plan) {
     let command = plan.restart.relaunch.as_deref().and_then(program);
     let mut command = command.unwrap_or_else(|| match &plan.install {
-        Install::MacDiskImage { bundle, .. } | Install::MacPackage { bundle } => {
+        Install::MacDiskImage { bundle, .. } => {
             let mut command = Command::new("open");
             command.arg(bundle);
+            command
+        }
+        Install::MacPackage { bundle } => {
+            let mut command = Command::new("open");
+            command.arg(installed_bundle(bundle));
             command
         }
         Install::AppImage { file } => Command::new(file),
@@ -605,7 +610,16 @@ fn swap_bundle(mount: &Path, bundle: &Path) -> Result<(), Error> {
 }
 
 /// Installs a signed, notarized .pkg with Apple's installer, behind one password prompt.
-fn package(file: &Path, bundle: &Path) -> Result<(), Error> {
+/// Where a .pkg puts the app: /Applications when it's there, otherwise the copy that ran.
+fn installed_bundle(bundle: &Path) -> PathBuf {
+    bundle
+        .file_name()
+        .map(|name| Path::new("/Applications").join(name))
+        .filter(|installed| installed.exists())
+        .unwrap_or_else(|| bundle.to_path_buf())
+}
+
+fn package(file: &Path, bundle: &Path, version: &str) -> Result<(), Error> {
     let (_, team) = mac_signing(bundle).ok_or(Error::Unsigned)?;
     let checked = tool(
         "pkgutil",
@@ -619,24 +633,19 @@ fn package(file: &Path, bundle: &Path) -> Result<(), Error> {
     {
         return Err(Error::Unsigned);
     }
-    let script = [
-        "on run argv",
-        "do shell script \"/usr/sbin/installer -pkg \" & quoted form of (item 1 of argv) & \" -target /\" with administrator privileges",
-        "end run",
-    ];
-    let mut args: Vec<&OsStr> = Vec::new();
-    for line in &script {
-        args.push(OsStr::new("-e"));
-        args.push(OsStr::new(line));
-    }
-    args.push(file.as_os_str());
-    let output = tool("osascript", args)?;
-    if output.status.success() {
+    let installer = ["-W", "-b", "com.apple.installer"].map(OsStr::new);
+    succeed(tool(
+        "open",
+        installer.into_iter().chain([file.as_os_str()]),
+    )?)?;
+    // Installer quits the same way whether it installed or not, so the installed app's version tells.
+    let plist = installed_bundle(bundle).join("Contents").join("Info.plist");
+    let key = ["-extract", "CFBundleShortVersionString", "raw", "-o", "-"].map(OsStr::new);
+    let read = tool("plutil", key.into_iter().chain([plist.as_os_str()]))?;
+    if read.status.success() && String::from_utf8_lossy(&read.stdout).trim() == version {
         Ok(())
-    } else if String::from_utf8_lossy(&output.stderr).contains("-128") {
-        Err(Error::Canceled)
     } else {
-        Err(Error::Install(last_line(&output)))
+        Err(Error::Canceled)
     }
 }
 
