@@ -566,3 +566,10 @@ fn an_unpacked_tree_is_found_at_its_top_in_usr_or_one_folder_down() {
     );
     assert_eq!(super::apply::source_root(scratch.path(), "prev"), None);
 }
+
+#[test]
+#[ignore = "needs the network"]
+fn fetches_over_tls_with_the_system_roots() {
+    let page = super::net::get("https://github.com/scrambletools/scramble-ui", 4 << 20).unwrap();
+    assert!(!page.is_empty());
+}

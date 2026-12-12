@@ -25,10 +25,11 @@ fluent-bundle = { version = "0.16", optional = true }
 ring = { version = "0.17", optional = true }
 semver = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
-ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
 
 [features]
-update = ["dep:fluent-bundle", "dep:ring", "dep:semver", "dep:serde_json", "dep:ureq"]
+update = ["dep:fluent-bundle", "dep:ring", "dep:rustls", "dep:semver", "dep:serde_json", "dep:ureq"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "open_uri", "settings"] }
