@@ -80,7 +80,7 @@ pub fn start(
 ) -> Result<(), Error> {
     let target = release.target.as_ref().ok_or(Error::Malformed)?;
     let exe = std::env::current_exe()?;
-    let exe = exe.canonicalize().unwrap_or(exe);
+    let exe = super::install::without_verbatim(exe.canonicalize().unwrap_or(exe));
     let folder = folder(app.name);
     make_private(&folder)?;
     let plan = Plan {
@@ -190,7 +190,7 @@ fn helper(app: &App) -> i32 {
     0
 }
 
-/// Takes the last update's result, once, and clears its downloads.
+/// Takes the last update's result, once, and clears its downloads and the helper's copy of the app.
 pub fn finished(app: &App) -> Option<Finished> {
     let folder = folder(app.name);
     let path = folder.join("result.json");
@@ -199,6 +199,9 @@ pub fn finished(app: &App) -> Option<Finished> {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_dir_all(folder.join("files"));
+    if finished.is_some() {
+        let _ = std::fs::remove_dir_all(folder.join("helper"));
+    }
     finished
 }
 

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
-use super::install::{Probe, classify, deb_flavor, rpm_flavor};
+use super::install::{Probe, classify, deb_flavor, rpm_flavor, without_verbatim};
 use super::manifest::hex_encode;
 use super::*;
 
@@ -320,6 +320,36 @@ fn windows_msi_installs_are_in_programs() {
     assert!(matches!(system.classify(&prev), Install::WindowsMsi { .. }));
     system.exe = "/portable/prev/prev.exe";
     assert!(matches!(system.classify(&prev), Install::WindowsZip { .. }));
+}
+
+#[test]
+fn windows_paths_lose_the_verbatim_prefix_canonicalize_adds() {
+    let plain = |text: &str| without_verbatim(PathBuf::from(text));
+    assert_eq!(
+        plain(r"\\?\C:\Users\Pat\AppData\Local\Programs\prev\prev.exe"),
+        PathBuf::from(r"C:\Users\Pat\AppData\Local\Programs\prev\prev.exe")
+    );
+    assert_eq!(
+        plain(r"\\?\UNC\server\share\prev\prev.exe"),
+        PathBuf::from(r"\\server\share\prev\prev.exe")
+    );
+    assert_eq!(
+        plain(r"\\?\Volume{1234}\prev.exe"),
+        PathBuf::from(r"\\?\Volume{1234}\prev.exe")
+    );
+    assert_eq!(plain("/usr/bin/prev"), PathBuf::from("/usr/bin/prev"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_verbatim_path_in_programs_is_still_an_msi_install() {
+    let prev = app(&[]);
+    let mut system = System::new(
+        "windows",
+        r"\\?\C:\Users\Pat\AppData\Local\Programs\prev\prev.exe",
+    );
+    system.env = vec![("LOCALAPPDATA", r"C:\Users\Pat\AppData\Local")];
+    assert!(matches!(system.classify(&prev), Install::WindowsMsi { .. }));
 }
 
 #[test]

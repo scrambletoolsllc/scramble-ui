@@ -163,12 +163,25 @@ pub(super) struct Probe<'a> {
     pub run: &'a dyn Fn(&str, &[&str]) -> Option<String>,
 }
 
+/// Drops the `\\?\` prefix Windows' canonicalize adds, so a path compares as Windows usually writes it.
+pub(super) fn without_verbatim(path: PathBuf) -> PathBuf {
+    let plain = path.to_str().and_then(|text| {
+        if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+            return Some(PathBuf::from(format!(r"\\{share}")));
+        }
+        text.strip_prefix(r"\\?\")
+            .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
+            .map(PathBuf::from)
+    });
+    plain.unwrap_or(path)
+}
+
 /// Finds how the running app was installed; it may run package tools, so keep it off the UI thread.
 pub fn detect(app: &App) -> Install {
     let Ok(exe) = std::env::current_exe() else {
         return Install::Unknown;
     };
-    let exe = exe.canonicalize().unwrap_or(exe);
+    let exe = without_verbatim(exe.canonicalize().unwrap_or(exe));
     let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
     let exists = |path: &Path| path.exists();
     let writable = |folder: &Path| {
@@ -206,7 +219,7 @@ pub(super) fn classify(app: &App, probe: &Probe) -> Install {
     if !app.production {
         return Install::Unknown;
     }
-    let exe = probe.exe.clone();
+    let exe = without_verbatim(probe.exe.clone());
     match probe.os {
         "windows" => {
             let programs = (probe.env)("LOCALAPPDATA")
