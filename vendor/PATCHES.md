@@ -16,7 +16,9 @@ centred in unbounded width, as a canvas draws it, put its glyphs at
 infinity, which overflowed the glyph cache. And a tooltip on a drop-down
 covered the drop-down's open menu. A scrollable just scrolled kept the
 wheel to itself for up to a second and a half, so Ctrl and the wheel
-over a zoomable view scrolled instead of zooming.
+over a zoomable view scrolled instead of zooming. A text editor drew its
+selection only while focused, so a match selected from a search field
+did not show.
 
 **Changes:**
 
@@ -54,8 +56,12 @@ over a zoomable view scrolled instead of zooming.
   events from its content, so Ctrl and the wheel reach a view that zooms
   with them.
 
+- `iced_widget/src/text_editor.rs`: a text editor draws its selection
+  whether or not it is focused; the caret still shows only while it is.
+
 The full diffs are `iced_graphics-rtl.patch`, `iced_widget-rtl.patch`,
-`iced_widget-tooltip.patch` and `iced_widget-scrollable.patch` (`diff -ruN` of `src/` against the
+`iced_widget-tooltip.patch`, `iced_widget-scrollable.patch` and
+`iced_widget-selection.patch` (`diff -ruN` of `src/` against the
 crates.io releases). Tests in
 `src/font.rs` check the cursor positions and that right to left text
 stays within its width however it is aligned.
