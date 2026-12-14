@@ -1,0 +1,148 @@
+diff -ruN a/src/table.rs b/src/table.rs
+--- a/src/table.rs
++++ b/src/table.rs
+@@ -7,8 +7,8 @@
+ use crate::core::renderer;
+ use crate::core::widget;
+ use crate::core::{
+-    Alignment, Background, Element, Layout, Length, Pixels, Rectangle, Size,
+-    Widget,
++    Alignment, Background, Border, Color, Element, Layout, Length, Pixels,
++    Rectangle, Size, Widget,
+ };
+ 
+ /// Creates a new [`Table`] with the given columns and rows.
+@@ -158,6 +158,16 @@
+         self.padding_x(padding).padding_y(padding)
+     }
+ 
++    /// Keeps every column as wide as its widest cell, the first one too, so a
++    /// cell that fills takes its column's width.
++    pub fn shrink_columns(mut self) -> Self {
++        for column in &mut self.columns {
++            column.width = Length::Shrink;
++        }
++
++        self
++    }
++
+     /// Sets the horizontal padding of the cells of the [`Table`].
+     pub fn padding_x(mut self, padding: impl Into<Pixels>) -> Self {
+         self.padding_x = padding.into().0;
+@@ -188,6 +198,16 @@
+         self.separator_y = separator.into().0;
+         self
+     }
++
++    /// Sets the style of the [`Table`].
++    #[must_use]
++    pub fn style(mut self, style: impl Fn(&Theme) -> Style + 'a) -> Self
++    where
++        Theme::Class<'a>: From<StyleFn<'a, Theme>>,
++    {
++        self.class = (Box::new(style) as StyleFn<'a, Theme>).into();
++        self
++    }
+ }
+ 
+ struct Metrics {
+@@ -389,11 +409,14 @@
+                 height_unit * height_factor as f32
+             };
+ 
++            // A cell that fills, in a column that doesn't, takes the column's width.
++            let fills = width_factor == 0 && size.width.is_fill();
++
+             let limits = layout::Limits::new(
+                 Size::ZERO,
+                 Size::new(max_width, max_height),
+             )
+-            .width(width);
++            .width(if fills { Length::Fill } else { width });
+ 
+             let layout = cell.as_widget_mut().layout(state, renderer, &limits);
+             let size = limits.resolve(
+@@ -495,6 +518,34 @@
+         cursor: mouse::Cursor,
+         viewport: &Rectangle,
+     ) {
++        let bounds = layout.bounds();
++        let metrics = tree.state.downcast_ref::<Metrics>();
++        let look = theme.style(&self.class);
++
++        // The header row's tint goes under its cells, inside the border's top corners.
++        if let (Some(header), Some(height)) = (look.header, metrics.rows.first())
++        {
++            renderer.fill_quad(
++                renderer::Quad {
++                    bounds: Rectangle {
++                        height: height + self.padding_y * 2.0,
++                        ..bounds
++                    },
++                    border: Border {
++                        radius: core::border::Radius {
++                            bottom_left: 0.0,
++                            bottom_right: 0.0,
++                            ..look.border.radius
++                        },
++                        ..Border::default()
++                    },
++                    snap: true,
++                    ..renderer::Quad::default()
++                },
++                header,
++            );
++        }
++
+         for ((cell, state), layout) in
+             self.cells.iter().zip(&tree.children).zip(layout.children())
+         {
+@@ -502,9 +553,7 @@
+                 .draw(state, renderer, theme, style, layout, cursor, viewport);
+         }
+ 
+-        let bounds = layout.bounds();
+-        let metrics = tree.state.downcast_ref::<Metrics>();
+-        let style = theme.style(&self.class);
++        let style = look;
+ 
+         if self.separator_x > 0.0 {
+             let mut x = self.padding_x;
+@@ -556,6 +605,18 @@
+                 y += self.separator_y + self.padding_y;
+             }
+         }
++
++        if style.border.width > 0.0 {
++            renderer.fill_quad(
++                renderer::Quad {
++                    bounds,
++                    border: style.border,
++                    snap: true,
++                    ..renderer::Quad::default()
++                },
++                Color::TRANSPARENT,
++            );
++        }
+     }
+ 
+     fn mouse_interaction(
+@@ -678,6 +739,10 @@
+     pub separator_x: Background,
+     /// The background color of the vertical line separator between cells.
+     pub separator_y: Background,
++    /// The background of the first row, the header.
++    pub header: Option<Background>,
++    /// The border around the whole table.
++    pub border: Border,
+ }
+ 
+ /// The theme catalog of a [`Table`].
+@@ -721,5 +786,7 @@
+     Style {
+         separator_x: separator,
+         separator_y: separator,
++        header: None,
++        border: Border::default(),
+     }
+ }

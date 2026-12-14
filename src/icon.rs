@@ -49,11 +49,14 @@ icons! {
     ChatBubble = 0xe0cb, "chat_bubble";
     Check = 0xe668, "check";
     CheckCircle = 0xe86c, "check_circle";
+    Checklist = 0xe6b1, "checklist";
     ChevronLeft = 0xe5cb, "chevron_left";
     ChevronRight = 0xe5cc, "chevron_right";
     Circle = 0xef4a, "circle";
     Close = 0xe5cd, "close";
     ClosedCaption = 0xe996, "closed_caption";
+    Code = 0xe86f, "code";
+    CodeBlocks = 0xf84d, "code_blocks";
     Compress = 0xe94d, "compress";
     Computer = 0xe31e, "computer";
     ContentCopy = 0xe14d, "content_copy";
@@ -81,6 +84,9 @@ icons! {
     FitPage = 0xf77a, "fit_page";
     FitScreen = 0xea10, "fit_screen";
     FitWidth = 0xf779, "fit_width";
+    FormatListBulleted = 0xe241, "format_list_bulleted";
+    FormatListNumbered = 0xe242, "format_list_numbered";
+    FormatQuote = 0xe244, "format_quote";
     Forward10 = 0xe056, "forward_10";
     Fullscreen = 0xe5d0, "fullscreen";
     FullscreenExit = 0xe5d1, "fullscreen_exit";
@@ -127,6 +133,7 @@ icons! {
     FormatAlignLeft = 0xe236, "format_align_left";
     FormatAlignRight = 0xe237, "format_align_right";
     FormatBold = 0xe238, "format_bold";
+    FormatClear = 0xe239, "format_clear";
     FormatColorFill = 0xe23a, "format_color_fill";
     FormatColorText = 0xe23c, "format_color_text";
     FormatItalic = 0xe23f, "format_italic";

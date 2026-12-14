@@ -135,7 +135,10 @@ pub fn window_bars<'a, Message: 'a>(
     }
     let slide = |bar: Element<'a, Message>, from: f32| -> Element<'a, Message> {
         super::enter::enter(
-            container(bar).padding(FLOATING_MARGIN).width(Fill),
+            // Presses on a bar never reach the content under it.
+            container(iced::widget::opaque(bar))
+                .padding(FLOATING_MARGIN)
+                .width(Fill),
             super::enter::From::Offset(0.0, from),
         )
         .into()

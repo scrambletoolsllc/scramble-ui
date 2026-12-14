@@ -15,8 +15,8 @@ use crate::core::text::{Alignment, Shaping, Wrapping};
 use crate::core::{Color, Pixels, Point, Rectangle, Size, Transformation};
 
 use std::borrow::Cow;
-use std::collections::HashSet;
-use std::sync::{Arc, OnceLock, RwLock, Weak};
+use std::collections::{BTreeSet, HashSet};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, Weak};
 
 /// A text primitive.
 #[derive(Debug, Clone, PartialEq)]
@@ -117,16 +117,18 @@ pub fn font_system() -> &'static RwLock<FontSystem> {
     static FONT_SYSTEM: OnceLock<RwLock<FontSystem>> = OnceLock::new();
 
     FONT_SYSTEM.get_or_init(|| {
+        let raw = cosmic_text::FontSystem::new_with_fonts([
+            cosmic_text::fontdb::Source::Binary(Arc::new(
+                include_bytes!("../fonts/Iced-Icons.ttf").as_slice(),
+            )),
+            #[cfg(feature = "fira-sans")]
+            cosmic_text::fontdb::Source::Binary(Arc::new(
+                include_bytes!("../fonts/FiraSans-Regular.ttf").as_slice(),
+            )),
+        ]);
+        note_upright(raw.db());
         RwLock::new(FontSystem {
-            raw: cosmic_text::FontSystem::new_with_fonts([
-                cosmic_text::fontdb::Source::Binary(Arc::new(
-                    include_bytes!("../fonts/Iced-Icons.ttf").as_slice(),
-                )),
-                #[cfg(feature = "fira-sans")]
-                cosmic_text::fontdb::Source::Binary(Arc::new(
-                    include_bytes!("../fonts/FiraSans-Regular.ttf").as_slice(),
-                )),
-            ]),
+            raw,
             loaded_fonts: HashSet::new(),
             version: Version::default(),
         })
@@ -159,6 +161,7 @@ impl FontSystem {
         let _ = self.raw.db_mut().load_font_source(
             cosmic_text::fontdb::Source::Binary(Arc::new(bytes.into_owned())),
         );
+        note_upright(self.raw.db());
 
         self.version = Version(self.version.0 + 1);
     }
@@ -259,11 +262,66 @@ pub fn align(
 
 /// Returns the attributes of the given [`Font`].
 pub fn to_attributes(font: Font) -> cosmic_text::Attrs<'static> {
-    cosmic_text::Attrs::new()
+    let attributes = cosmic_text::Attrs::new()
         .family(to_family(font.family))
         .weight(to_weight(font.weight))
         .stretch(to_stretch(font.stretch))
-        .style(to_style(font.style))
+        .style(to_style(font.style));
+    if font.style != font::Style::Normal && upright_only(font.family) {
+        attributes.cache_key_flags(cosmic_text::CacheKeyFlags::FAKE_ITALIC)
+    } else {
+        attributes
+    }
+}
+
+/// Families with no italic or oblique face, by name, and the generic
+/// families that resolve to one, after a NUL so no name can match them.
+static UPRIGHT: RwLock<BTreeSet<String>> = RwLock::new(BTreeSet::new());
+
+/// Notes the families whose italic text has to be slanted from their
+/// upright faces, as the font database has no slanted face for them.
+fn note_upright(db: &cosmic_text::fontdb::Database) {
+    use cosmic_text::fontdb;
+
+    let mut upright = BTreeSet::new();
+    let mut slanted = BTreeSet::new();
+    for face in db.faces() {
+        let names = face.families.iter().map(|(name, _)| name.clone());
+        if face.style == fontdb::Style::Normal {
+            upright.extend(names);
+        } else {
+            slanted.extend(names);
+        }
+    }
+    let mut families: BTreeSet<String> =
+        upright.difference(&slanted).cloned().collect();
+    for generic in [
+        fontdb::Family::Serif,
+        fontdb::Family::SansSerif,
+        fontdb::Family::Cursive,
+        fontdb::Family::Fantasy,
+        fontdb::Family::Monospace,
+    ] {
+        if families.contains(db.family_name(&generic)) {
+            let _ = families.insert(format!("\0{generic:?}"));
+        }
+    }
+    *UPRIGHT.write().unwrap_or_else(PoisonError::into_inner) = families;
+}
+
+fn upright_only(family: font::Family) -> bool {
+    let generic = match family {
+        font::Family::Name(name) => name,
+        font::Family::Serif => "\0Serif",
+        font::Family::SansSerif => "\0SansSerif",
+        font::Family::Cursive => "\0Cursive",
+        font::Family::Fantasy => "\0Fantasy",
+        font::Family::Monospace => "\0Monospace",
+    };
+    UPRIGHT
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(generic)
 }
 
 fn to_family(family: font::Family) -> cosmic_text::Family<'static> {

@@ -1,0 +1,428 @@
+diff -ruN a/src/markdown.rs b/src/markdown.rs
+--- a/src/markdown.rs
++++ b/src/markdown.rs
+@@ -250,10 +250,19 @@
+     cells: Vec<Vec<Item>>,
+ }
+ 
++impl Row {
++    /// The cells of the row.
++    pub fn cells(&self) -> &[Vec<Item>] {
++        &self.cells
++    }
++}
++
+ /// A bunch of parsed Markdown text.
+ #[derive(Debug, Clone)]
+ pub struct Text {
+     spans: Vec<Span>,
++    /// A code block's line: the bytes of the Markdown it came from.
++    line: Option<Range<usize>>,
+     last_style: Cell<Option<Style>>,
+     last_styled_spans: RefCell<Arc<[text::Span<'static, Uri>]>>,
+ }
+@@ -262,11 +271,63 @@
+     fn new(spans: Vec<Span>) -> Self {
+         Self {
+             spans,
++            line: None,
+             last_style: Cell::default(),
+             last_styled_spans: RefCell::default(),
+         }
+     }
+ 
++    /// The bytes of the Markdown the text came from, from its first piece
++    /// to its last.
++    pub fn range(&self) -> Option<Range<usize>> {
++        if let Some(line) = &self.line {
++            return Some(line.clone());
++        }
++        let mut ranges = self.spans.iter().filter_map(|span| match span {
++            Span::Standard { source, .. } => Some(source),
++            #[cfg(feature = "highlighter")]
++            Span::Highlight { .. } => None,
++        });
++        let first = ranges.next()?;
++        let last = ranges.last().unwrap_or(first);
++        Some(first.start..last.end)
++    }
++
++    /// The text in pieces, each with the bytes of the Markdown it came from.
++    pub fn sources(&self) -> Vec<Source> {
++        if let Some(line) = &self.line {
++            return vec![Source {
++                text: self.spans.iter().map(Span::text).collect(),
++                range: line.clone(),
++                ..Source::default()
++            }];
++        }
++        self.spans
++            .iter()
++            .filter_map(|span| match span {
++                Span::Standard {
++                    text,
++                    strikethrough,
++                    link,
++                    strong,
++                    emphasis,
++                    code,
++                    source,
++                } => Some(Source {
++                    text: text.clone(),
++                    range: source.clone(),
++                    strong: *strong,
++                    emphasis: *emphasis,
++                    strikethrough: *strikethrough,
++                    code: *code,
++                    link: link.clone(),
++                }),
++                #[cfg(feature = "highlighter")]
++                Span::Highlight { .. } => None,
++            })
++            .collect()
++    }
++
+     /// Returns the [`rich_text()`] spans ready to be used for the given style.
+     ///
+     /// This method performs caching for you. It will only reallocate if the [`Style`]
+@@ -283,6 +344,26 @@
+     }
+ }
+ 
++/// A piece of a [`Text`], its look, and the bytes of the Markdown it came
++/// from.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Source {
++    /// The text as shown.
++    pub text: String,
++    /// The bytes of the Markdown the text came from.
++    pub range: Range<usize>,
++    /// Whether the text is bold.
++    pub strong: bool,
++    /// Whether the text is italic.
++    pub emphasis: bool,
++    /// Whether the text is struck through.
++    pub strikethrough: bool,
++    /// Whether the text is inline code.
++    pub code: bool,
++    /// The link the text is part of, if any.
++    pub link: Option<Uri>,
++}
++
+ #[derive(Debug, Clone)]
+ enum Span {
+     Standard {
+@@ -292,6 +373,8 @@
+         strong: bool,
+         emphasis: bool,
+         code: bool,
++        /// The bytes of the Markdown the text came from.
++        source: Range<usize>,
+     },
+     #[cfg(feature = "highlighter")]
+     Highlight {
+@@ -302,6 +385,14 @@
+ }
+ 
+ impl Span {
++    fn text(&self) -> &str {
++        match self {
++            Span::Standard { text, .. } => text,
++            #[cfg(feature = "highlighter")]
++            Span::Highlight { text, .. } => text,
++        }
++    }
++
+     fn view(&self, style: &Style) -> text::Span<'static, Uri> {
+         match self {
+             Span::Standard {
+@@ -311,6 +402,7 @@
+                 strong,
+                 emphasis,
+                 code,
++                ..
+             } => {
+                 let span = span(text.clone()).strikethrough(*strikethrough);
+ 
+@@ -339,7 +431,7 @@
+                 };
+ 
+                 if let Some(link) = link.as_ref() {
+-                    span.color(style.link_color).link(link.clone())
++                    span.color(style.link_color).underline(true).link(link.clone())
+                 } else {
+                     span
+                 }
+@@ -552,6 +644,11 @@
+     let mut code_block = false;
+     let mut link = None;
+     let mut image = None;
++    // The level of the heading being read, and whether a picture broke it.
++    let mut heading = None;
++    let mut pictured = false;
++    // Just past a picture, where the next text's leading spaces don't show.
++    let mut after_image = false;
+     let mut stack = Vec::new();
+ 
+     #[cfg(feature = "highlighter")]
+@@ -628,6 +725,10 @@
+     #[allow(clippy::drain_collect)]
+     parser.filter_map(move |(event, source)| match event {
+         pulldown_cmark::Event::Start(tag) => match tag {
++            pulldown_cmark::Tag::Heading { level, .. } if !metadata => {
++                heading = Some(level);
++                None
++            }
+             pulldown_cmark::Tag::Strong if !metadata => {
+                 strong = true;
+                 None
+@@ -648,7 +749,23 @@
+                 dest_url, title, ..
+             } if !metadata => {
+                 image = Some((dest_url.into_string(), title.into_string()));
+-                None
++                // A picture can't sit in a line, so the text before it shows above it.
++                let before: Vec<Span> = spans.drain(..).collect();
++                let blank = before.iter().all(|span| {
++                    matches!(span, Span::Standard { text, .. } if text.trim().is_empty())
++                });
++                if blank {
++                    return None;
++                }
++                let text = Text::new(before);
++                let item = match heading {
++                    Some(level) => {
++                        pictured = true;
++                        Item::Heading(level, text)
++                    }
++                    None => Item::Paragraph(text),
++                };
++                produce(state.borrow_mut(), &mut stack, item, source)
+             }
+             pulldown_cmark::Tag::List(first_item) if !metadata => {
+                 let prev = if spans.is_empty() {
+@@ -764,12 +881,20 @@
+             _ => None,
+         },
+         pulldown_cmark::Event::End(tag) => match tag {
+-            pulldown_cmark::TagEnd::Heading(level) if !metadata => produce(
+-                state.borrow_mut(),
+-                &mut stack,
+-                Item::Heading(level, Text::new(spans.drain(..).collect())),
+-                source,
+-            ),
++            pulldown_cmark::TagEnd::Heading(level) if !metadata => {
++                heading = None;
++                after_image = false;
++                // Nothing after a picture that ends the heading.
++                if mem::take(&mut pictured) && spans.is_empty() {
++                    return None;
++                }
++                produce(
++                    state.borrow_mut(),
++                    &mut stack,
++                    Item::Heading(level, Text::new(spans.drain(..).collect())),
++                    source,
++                )
++            }
+             pulldown_cmark::TagEnd::Strong if !metadata => {
+                 strong = false;
+                 None
+@@ -787,6 +912,7 @@
+                 None
+             }
+             pulldown_cmark::TagEnd::Paragraph if !metadata => {
++                after_image = false;
+                 if spans.is_empty() {
+                     None
+                 } else {
+@@ -799,6 +925,30 @@
+                 }
+             }
+             pulldown_cmark::TagEnd::Item if !metadata => {
++                after_image = false;
++                // An empty item gets an empty paragraph where its text would start.
++                if spans.is_empty()
++                    && let Some(Scope::List(list)) = stack.last()
++                    && list
++                        .bullets
++                        .last()
++                        .is_some_and(|bullet| bullet.items().is_empty())
++                {
++                    let item = &markdown[source.clone()];
++                    let mut end = source.start + item.find('\n').unwrap_or(item.len());
++                    if markdown[..end].ends_with('\r') {
++                        end -= 1;
++                    }
++                    spans.push(Span::Standard {
++                        text: String::new(),
++                        strong: false,
++                        emphasis: false,
++                        strikethrough: false,
++                        link: None,
++                        code: false,
++                        source: end..end,
++                    });
++                }
+                 if spans.is_empty() {
+                     None
+                 } else {
+@@ -844,6 +994,7 @@
+             pulldown_cmark::TagEnd::Image if !metadata => {
+                 let (url, title) = image.take()?;
+                 let alt = Text::new(spans.drain(..).collect());
++                after_image = true;
+ 
+                 let state = state.borrow_mut();
+                 let _ = state.images.insert(url.clone());
+@@ -897,6 +1048,25 @@
+                 None
+             }
+             pulldown_cmark::TagEnd::TableCell => {
++                after_image = false;
++                // An empty cell gets an empty paragraph where its text would
++                // go, past the space after its bar. A cell the row leaves out
++                // has nowhere to go.
++                let cell = &markdown[source.clone()];
++                let left_out =
++                    source.is_empty() && markdown[..source.start].ends_with('\n');
++                if spans.is_empty() && !left_out && cell.trim().is_empty() {
++                    let at = source.start + usize::from(!cell.is_empty());
++                    spans.push(Span::Standard {
++                        text: String::new(),
++                        strong: false,
++                        emphasis: false,
++                        strikethrough: false,
++                        link: None,
++                        code: false,
++                        source: at..at,
++                    });
++                }
+                 if !spans.is_empty() {
+                     let _ = produce(
+                         state.borrow_mut(),
+@@ -936,37 +1106,66 @@
+             if code_block {
+                 code.push_str(&text);
+ 
++                // Where each line is in the Markdown, if the text is as written there.
++                let as_written = markdown.get(source.clone()) == Some(&*text);
++                let mut offset = source.start;
++                let mut lines = Vec::new();
++                for line in text.split_inclusive('\n') {
++                    let length = line.trim_end_matches(['\n', '\r']).len();
++                    lines.push(as_written.then(|| offset..offset + length));
++                    offset += line.len();
++                }
++
+                 #[cfg(feature = "highlighter")]
+                 if let Some(highlighter) = &mut highlighter {
+-                    for line in text.lines() {
+-                        code_lines.push(Text::new(
++                    for (line, place) in text.lines().zip(lines) {
++                        let mut line_text = Text::new(
+                             highlighter.highlight_line(line).to_vec(),
+-                        ));
++                        );
++                        line_text.line = place;
++                        code_lines.push(line_text);
+                     }
+                 }
+ 
+                 #[cfg(not(feature = "highlighter"))]
+-                for line in text.lines() {
+-                    code_lines.push(Text::new(vec![Span::Standard {
++                for (line, place) in text.lines().zip(lines) {
++                    let mut line_text = Text::new(vec![Span::Standard {
+                         text: line.to_owned(),
+                         strong,
+                         emphasis,
+                         strikethrough,
+                         link: link.clone(),
+                         code: false,
+-                    }]));
++                        source: place.clone().unwrap_or_default(),
++                    }]);
++                    line_text.line = place;
++                    code_lines.push(line_text);
+                 }
+ 
+                 return None;
+             }
+ 
++            let mut text = text.into_string();
++            let mut source = source;
++            if mem::take(&mut after_image) {
++                let trimmed = text.trim_start();
++                if trimmed.is_empty() {
++                    after_image = true;
++                    return None;
++                }
++                if markdown.get(source.clone()) == Some(text.as_str()) {
++                    source.start += text.len() - trimmed.len();
++                    text = trimmed.to_owned();
++                }
++            }
+             let span = Span::Standard {
+-                text: text.into_string(),
++                text,
+                 strong,
+                 emphasis,
+                 strikethrough,
+                 link: link.clone(),
+                 code: false,
++                source,
+             };
+ 
+             spans.push(span);
+@@ -974,6 +1173,7 @@
+             None
+         }
+         pulldown_cmark::Event::Code(code) if !metadata => {
++            after_image = false;
+             let span = Span::Standard {
+                 text: code.into_string(),
+                 strong,
+@@ -981,11 +1181,17 @@
+                 strikethrough,
+                 link: link.clone(),
+                 code: true,
++                source,
+             };
+ 
+             spans.push(span);
+             None
+         }
++        pulldown_cmark::Event::SoftBreak | pulldown_cmark::Event::HardBreak
++            if after_image && !metadata =>
++        {
++            None
++        }
+         pulldown_cmark::Event::SoftBreak if !metadata => {
+             spans.push(Span::Standard {
+                 text: String::from(" "),
+@@ -994,6 +1200,7 @@
+                 emphasis,
+                 link: link.clone(),
+                 code: false,
++                source,
+             });
+             None
+         }
+@@ -1005,6 +1212,7 @@
+                 emphasis,
+                 link: link.clone(),
+                 code: false,
++                source,
+             });
+             None
+         }
+@@ -1526,6 +1734,8 @@
+         }),
+         rows,
+     )
++    // In a horizontal scrollable, a first column that fills would be endless.
++    .shrink_columns()
+     .padding_x(settings.spacing.0)
+     .padding_y(settings.spacing.0 / 2.0)
+     .separator_x(0);

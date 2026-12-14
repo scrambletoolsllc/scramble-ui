@@ -160,6 +160,48 @@ impl SourceEditor {
         }
     }
 
+    /// Where the cursor is, its column in bytes.
+    pub fn position(&self) -> Position {
+        self.content.cursor().position
+    }
+
+    /// Replaces the text from `start` to `end`; undo takes a run of typing or deleting back as one.
+    pub fn replace(&mut self, start: Position, end: Position, text: &str) {
+        let (start, end) = buffer::ordered(start, end);
+        let Self {
+            content,
+            history,
+            vim,
+            revision,
+            ..
+        } = self;
+        let mut adapter = Adapter { content, edits: 0 };
+        let removed = buffer::text_between(&adapter, start, end);
+        if removed == text {
+            return;
+        }
+        let (kind, cursor) = match (removed.is_empty(), text.is_empty()) {
+            (true, _) => (Kind::Typing, start),
+            (_, true) => (Kind::Deleting, end),
+            _ => (Kind::Other, start),
+        };
+        adapter.replace(start, end, text);
+        adapter.set_cursor(buffer::end_of(start, text), None);
+        history.record(
+            history::Splice {
+                start,
+                removed,
+                inserted: text.to_owned(),
+            },
+            cursor,
+            kind,
+        );
+        *revision += 1;
+        if let Some(vim) = vim {
+            vim.pointer(&mut adapter);
+        }
+    }
+
     pub fn set_vim(&mut self, on: bool) {
         if on == self.vim.is_some() {
             return;
@@ -684,6 +726,33 @@ mod tests {
             };
             editor.update(Message::Action(Action::Edit(edit)));
         }
+    }
+
+    #[test]
+    fn replaced_typing_and_deleting_undo_in_runs() {
+        let mut editor = SourceEditor::new("one\ntwo");
+        for (column, letter) in [(3, "a"), (4, "b")] {
+            editor.replace(at(0, column), at(0, column), letter);
+        }
+        assert_eq!(editor.text(), "oneab\ntwo");
+        assert_eq!(editor.position(), at(0, 5));
+        for column in [2, 1] {
+            editor.replace(at(1, column), at(1, column + 1), "");
+        }
+        editor.replace(at(1, 0), at(1, 1), "T");
+        assert_eq!(editor.text(), "oneab\nT");
+        assert_eq!(editor.revision(), 5);
+        assert!(editor.undo());
+        assert_eq!(editor.text(), "oneab\nt");
+        assert!(editor.undo());
+        assert_eq!(editor.text(), "oneab\ntwo");
+        assert_eq!(editor.position(), at(1, 3));
+        assert!(editor.undo());
+        assert_eq!(editor.text(), "one\ntwo");
+        assert_eq!(editor.position(), at(0, 3));
+        // The same text again is no change.
+        editor.replace(at(0, 0), at(0, 3), "one");
+        assert_eq!(editor.revision(), 8);
     }
 
     /// Escape is `\u{1b}`, Enter `\n` and Ctrl letters their control characters.

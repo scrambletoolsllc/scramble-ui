@@ -13,6 +13,8 @@ pub const DEFAULT_SEED: Color = Color::from_rgb8(0x2f, 0x6f, 0xde);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scheme {
+    /// The color the scheme was made from, the app's accent.
+    pub seed: Color,
     pub dark: bool,
     pub primary: Color,
     pub on_primary: Color,
@@ -101,6 +103,7 @@ impl Scheme {
         };
         let scheme = DynamicScheme::by_variant(argb(seed), &variant, dark, None);
         Self {
+            seed,
             dark,
             primary: color(scheme.primary()),
             on_primary: color(scheme.on_primary()),

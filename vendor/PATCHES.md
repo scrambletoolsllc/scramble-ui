@@ -18,19 +18,43 @@ covered the drop-down's open menu. A scrollable just scrolled kept the
 wheel to itself for up to a second and a half, so Ctrl and the wheel
 over a zoomable view scrolled instead of zooming. A text editor drew its
 selection only while focused, so a match selected from a search field
-did not show.
+did not show. Its caret, selection and clicks also went as if every
+line ran left to right: in a right to left line the caret showed away
+from the text, and a click beside a word in the other direction landed
+on that word's far side. iced's Markdown parser kept no record of where
+its text came from in the Markdown, so an app could not edit a document
+where it is drawn. It also gave an empty table cell or list item nothing
+to type into, took the text before a picture in a paragraph as the
+picture's description, so it did not show, and drew tables with no
+border or header row tint.
 
 **Changes:**
 
 - `iced_graphics/src/text.rs`: `align` keeps the relayout right to left
   text needs when it clears a single line's alignment, so the line is
   laid out in its own width rather than the unbounded one, where
-  cosmic-text starts right to left lines at the right edge.
+  cosmic-text starts right to left lines at the right edge. Italic text
+  in a family with no italic or oblique face, such as the bundled Roboto
+  Flex, has its upright glyphs slanted, where it showed upright before.
 
 - `iced_graphics/src/text/paragraph.rs`: `grapheme_position` finds the
   grapheme's glyph by its byte offset (glyphs are in visual order) and
   measures a right to left glyph from its right edge; past the end of the
   text it uses the logically last glyph.
+- `iced_graphics/src/text/editor.rs`: the text editor's caret is placed
+  by the glyphs' own positions, on the side of a change in direction it
+  leans to, and a selection is drawn over the selected characters where
+  they show. A click goes to the nearer side of the character under the
+  pointer. A drag selects what it goes over; where the text changes
+  direction it also takes in the rest of the stretch it started in, so
+  the selection shows as one block. Left and Right, alone or a word at a
+  time, move the way they point through text of either direction and go
+  on in reading order past a line's edge; with a selection, Left on a
+  right to left line goes to its end. A letter typed beside a word in
+  the other direction goes where the caret shows. A selection that goes
+  on past a line's end reaches the edge that line ends at, and an empty
+  line in it is highlighted across, so a selection over several lines
+  shows as one block.
 - `iced_widget/src/text_input.rs`: a selection is drawn from its leftmost
   to its rightmost edge, since in right to left text its logical start is
   on the right; in text that starts right to left, Left and Right are
@@ -59,15 +83,33 @@ did not show.
 - `iced_widget/src/text_editor.rs`: a text editor draws its selection
   whether or not it is focused; the caret still shows only while it is.
 
+- `iced_widget/src/markdown.rs`: each piece of parsed text keeps the
+  bytes of the Markdown it came from, and each line of a code block
+  keeps its own when the code is written as it shows. `Text::sources`
+  lists the pieces with their styles and links, `Text::range` gives the
+  bytes a paragraph covers, and `Row::cells` gives a table row's cells,
+  so prev can map a caret in the drawn text to the Markdown and back.
+  An empty cell or list item gets an empty paragraph where its text
+  would go. Text before a picture in a paragraph or heading shows above
+  it, and text after it starts a new paragraph. Link text is underlined
+  as well as colored.
+- `iced_widget/src/table.rs`: a table's `Style` can give its header row
+  a background and the whole table a border, which `Table::style` sets.
+  `shrink_columns` keeps every column as wide as its widest cell, the
+  first one too, and a cell that fills takes its column's width. The
+  Markdown tables use them, as a first column that fills would be
+  endless in a horizontal scrollable.
+
 The full diffs are `iced_graphics-rtl.patch`, `iced_widget-rtl.patch`,
-`iced_widget-tooltip.patch`, `iced_widget-scrollable.patch` and
-`iced_widget-selection.patch` (`diff -ruN` of `src/` against the
-crates.io releases). Tests in
+`iced_widget-tooltip.patch`, `iced_widget-scrollable.patch`,
+`iced_widget-selection.patch`, `iced_widget-markdown.patch` and
+`iced_widget-table.patch`
+(`diff -ruN` of `src/` against the crates.io releases). Tests in
 `src/font.rs` check the cursor positions and that right to left text
 stays within its width however it is aligned.
 
 **Updating:** when iced updates, re-apply the patches to the new versions,
-or drop the vendored copies if iced handles right to left text input.
+or drop the vendored copies once iced does all of this itself.
 
 
 ## iced_wgpu 0.14.0

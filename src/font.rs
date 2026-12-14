@@ -264,6 +264,12 @@ mod tests {
     /// A kept width is the width shaping gives, kept apart for each style.
     #[test]
     fn kept_widths_match_shaping() {
+        // Loaded first, so a test loading them alongside doesn't change the widths between measures.
+        if let Ok(mut system) = iced::advanced::graphics::text::font_system().write() {
+            for file in files() {
+                system.load_font(file);
+            }
+        }
         let content = "Channel 12 of the stage mix";
         let label = measure(content, Type::LabelLarge);
         assert_eq!(label, shaped_width(content, Type::LabelLarge));
