@@ -666,76 +666,27 @@ impl Backdrop {
     }
 }
 
-/// The room a [`text_field`] keeps above its box for its raised label.
-pub const FIELD_LABEL_ROOM: f32 = 8.0;
-
 /// `content` beside a [`text_field`] in a row centred across, such as the
-/// field's button: with the room above it the field keeps for its label,
-/// it centres on the field's box rather than a little above it.
+/// field's button. A field keeps no room above it for a label, so this
+/// only wraps `content`.
 pub fn beside_field<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    container(content)
-        .padding(Padding {
-            top: FIELD_LABEL_ROOM,
-            ..Padding::ZERO
-        })
-        .into()
+    container(content).into()
 }
 
-/// An outlined text field whose label stands in for the placeholder, and
-/// moves into the outline once the field has the keyboard focus or text.
+/// A text field in a search bar's pill, without the search icon, with
+/// `label` as its placeholder. The pill's fill stands out from every
+/// `backdrop`, so the field looks the same on each.
 pub fn text_field<'a, Message: Clone + 'a>(
     label: impl text::IntoFragment<'a>,
     value: &'a str,
-    backdrop: Backdrop,
+    _backdrop: Backdrop,
     configure: impl FnOnce(text_input::TextInput<'a, Message>) -> text_input::TextInput<'a, Message>,
 ) -> Element<'a, Message> {
-    let label = label.into_fragment();
-    let input = configure(text_input("", value))
-        .align_x(super::dir::input_align(value))
-        .padding([12, 16])
-        .size(Type::BodyLarge.size())
-        .font(Type::BodyLarge.font(false))
-        .style(style::outlined_field);
-    // Over the outline at the field's start, on a patch of the backdrop
-    // that cuts the outline.
-    let raised = |color: fn(&Theme) -> text::Style| {
-        container(
-            container(font::styled(label.clone(), Type::BodySmall).style(color))
-                .padding([0, 4])
-                .style(move |theme: &Theme| iced::widget::container::Style {
-                    background: Some(backdrop.color(&Scheme::of(theme)).into()),
-                    ..Default::default()
-                }),
-        )
-        .padding(super::dir::padding(0.0, 12.0, 0.0, 12.0))
-        .width(Fill)
-        .align_x(super::dir::horizontal_start())
-    };
-    // Where the placeholder would be: the field's padding, below the room
-    // left for the raised label.
-    let resting =
-        container(font::styled(label.clone(), Type::BodyLarge).style(style::on_surface_variant))
-            .padding(super::dir::padding(
-                FIELD_LABEL_ROOM + 12.0,
-                16.0,
-                0.0,
-                16.0,
-            ))
-            .width(Fill)
-            .align_x(super::dir::horizontal_start());
-    super::field::labelled(
-        container(input).padding(Padding {
-            top: FIELD_LABEL_ROOM,
-            ..Padding::ZERO
-        }),
-        raised(style::on_surface_variant),
-        raised(style::primary_text),
-        resting,
-        value.is_empty(),
-    )
-    .into()
+    let input = configure(text_input(&label.into_fragment(), value))
+        .align_x(super::dir::input_align(value));
+    pill_field(None, 12.0, input, Vec::new(), Fill)
 }
 
 /// A compact search bar for toolbars: a pill with a search icon, the
@@ -746,7 +697,7 @@ pub fn search_bar<'a, Message: Clone + 'a>(
     width: impl Into<Length>,
 ) -> Element<'a, Message> {
     let glyph = icon::icon(Icon::Search, 20).style(style::on_surface_variant);
-    pill_field(glyph.into(), 12.0, input, trailing, width)
+    pill_field(Some(glyph.into()), 12.0, input, trailing, width)
 }
 
 /// A prompt in a search bar's pill, with `action`, an extra-small icon
@@ -757,13 +708,13 @@ pub fn prompt_bar<'a, Message: Clone + 'a>(
     input: text_input::TextInput<'a, Message>,
     width: impl Into<Length>,
 ) -> Element<'a, Message> {
-    pill_field(action.into(), 6.0, input, Vec::new(), width)
+    pill_field(Some(action.into()), 6.0, input, Vec::new(), width)
 }
 
-/// A field in a pill: `leading`, `start` from the pill's start, then
-/// the field and `trailing`.
+/// A field in a pill: `leading` if any, `start` from the pill's start,
+/// then the field and `trailing`.
 fn pill_field<'a, Message: Clone + 'a>(
-    leading: Element<'a, Message>,
+    leading: Option<Element<'a, Message>>,
     start: f32,
     input: text_input::TextInput<'a, Message>,
     trailing: Vec<Element<'a, Message>>,
@@ -781,10 +732,14 @@ fn pill_field<'a, Message: Clone + 'a>(
     // With nothing after the field, its end has the room its start does,
     // as text typed in the other direction starts at that end.
     let end = if trailing.is_empty() { 12.0 } else { 4.0 };
-    let mut content = crate::line![leading, input]
+    let mut content = crate::line![]
         .spacing(4)
         .align_y(Center)
         .padding(super::dir::padding(0.0, end, 0.0, start));
+    if let Some(leading) = leading {
+        content = content.push(leading);
+    }
+    content = content.push(input);
     for element in trailing {
         content = content.push(element);
     }
