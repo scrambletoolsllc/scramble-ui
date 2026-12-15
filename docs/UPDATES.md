@@ -133,10 +133,7 @@ pinned commit.
 | plaa | MSI, zip, .pkg, .deb and .rpm with avb-endpointd and gptpd | Homebrew, Arch, and a copy outside a package |
 | triib | MSI, zip, .pkg, .deb, .rpm | Homebrew, Arch, tarball |
 | dreem | tarball (its usr/ tree), .deb, .rpm | Arch (dreem-bin), lone binary |
-| foon | app bundle, tarball (by prefix) | Arch, and any package |
-
-foon has no Windows build. Its disk image, notarization and stapling
-would be new in its release workflow.
+| foon | MSI, app bundle, .deb and .rpm with avb-endpointd and gptpd | Arch, and a copy outside a package |
 
 ## Outside the updater
 
@@ -148,8 +145,7 @@ would be new in its release workflow.
   working with the oldest foon in use; a protocol version in foon's
   requests would make that easy.
 - Each app's privacy text names the check: prev's specs page, plaa.run
-  (one block in 37 catalogs), dreem.run, and foon's README until it has
-  a site.
+  (one block in 37 catalogs), dreem.run, and foon.run.
 - dreem restarts itself when its binary changes. Its helper replaces
   the binary only after dreem has quit, so the two don't overlap.
 
