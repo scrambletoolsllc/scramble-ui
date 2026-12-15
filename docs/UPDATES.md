@@ -25,6 +25,11 @@ install the release over itself. The app can also dim Update and
 Restart and say why, as foon does during a call, and add a line about
 what the update restarts, as triib does for the AVB entities.
 
+For pictures of the row, such as a website's, `Updater::example` shows
+a newer version as a given kind of install would find it, whether that
+install updates itself or gets a notice. It is shown in any build, and
+its buttons do nothing.
+
 Nothing goes online until the user clicks. A later "Check
 automatically" switch would start off. Each app's privacy statement
 names the check.

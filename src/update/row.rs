@@ -6,7 +6,7 @@ use iced::widget::{container, progress_bar, text};
 use iced::{Alignment, Element, Fill, Font, Task};
 
 use super::text::text as say;
-use super::{App, Error, Finished, Install, Notice, Release, Restart};
+use super::{App, Error, File, Finished, Install, Manifest, Notice, Release, Restart};
 use crate::button::{Kind, button, icon_button};
 use crate::component::tip;
 use crate::font::{Type, aligned, styled};
@@ -20,6 +20,8 @@ pub struct Updater {
     restart: Restart,
     held: Option<String>,
     note: Option<String>,
+    /// Made by `example`, which never checks or installs.
+    example: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -74,12 +76,49 @@ impl Updater {
             restart: Restart::default(),
             held: None,
             note: None,
+            example: false,
+        }
+    }
+
+    /// The row as `install` would find `version` newer, for pictures such as a website's; its buttons do nothing.
+    pub fn example(app: App, version: &str, install: Install) -> Self {
+        let file = File {
+            name: format!("{}-{version}", app.name),
+            size: 0,
+            sha256: String::new(),
+        };
+        let manifest = Manifest {
+            app: app.name.to_owned(),
+            version: version.to_owned(),
+            tag: format!("v{version}"),
+            targets: install
+                .targets()
+                .into_iter()
+                .map(|target| (target, vec![file.clone()]))
+                .collect(),
+        };
+        let oldest = App {
+            version: "0.0.0",
+            ..app
+        };
+        let release = super::newer(&oldest, &install, &manifest)
+            .ok()
+            .flatten()
+            .expect("a release number such as 1.2.3");
+        Self {
+            app,
+            state: State::Available(release),
+            install: Some(install),
+            restart: Restart::default(),
+            held: None,
+            note: None,
+            example: true,
         }
     }
 
     /// Whether Settings shows the row; dev builds don't update.
     pub fn shown(&self) -> bool {
-        self.app.production
+        self.app.production || self.example
     }
 
     /// The heading of the row's section.
@@ -102,6 +141,9 @@ impl Updater {
     }
 
     pub fn update(&mut self, event: Event) -> Effect {
+        if self.example {
+            return Effect::Task(Task::none());
+        }
         match event {
             Event::Check => {
                 if matches!(
@@ -351,4 +393,42 @@ fn background(work: impl FnOnce(&dyn Fn(Event)) + Send + 'static) -> Effect {
         });
     });
     Effect::Task(Task::stream(receiver))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::update::{Kind, MacFormat};
+
+    const PREV: App = App {
+        name: "prev",
+        repo: "scrambletools/prev",
+        version: "2.4.2",
+        production: false,
+        key: "",
+        mac: MacFormat::DiskImage,
+        installs: &[Kind::Deb],
+        arch: None,
+    };
+
+    #[test]
+    fn an_example_shows_a_release_it_never_installs() {
+        let mut deb = Updater::example(PREV, "2.4.3", Install::Deb { flavor: None });
+        assert!(deb.shown());
+        let State::Available(release) = &deb.state else {
+            panic!("the example shows no release");
+        };
+        assert_eq!(release.version, semver::Version::new(2, 4, 3));
+        assert!(release.target.is_some());
+        assert!(matches!(deb.update(Event::Install), Effect::Task(_)));
+        assert!(matches!(deb.state, State::Available(_)));
+        let arch = Install::Pacman {
+            package: "prev".to_owned(),
+            repo: false,
+        };
+        let State::Available(release) = Updater::example(PREV, "1.0.0", arch).state else {
+            panic!("the example shows no release");
+        };
+        assert_eq!(release.target, None);
+    }
 }
